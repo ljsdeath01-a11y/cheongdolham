@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>청돌함 | 카드 사용처 지도</title>
+<meta name="description" content="기관(학교)카드 사용 가능처와 클린카드 제한업종을 지도에서 확인">
+<link rel="stylesheet" href="assets/common.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+  #map { height: 620px; border-radius: var(--radius); }
+  .filter-bar { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+  .place-list { list-style: none; max-height: 430px; overflow-y: auto; }
+  .place-list li { padding: 10px 14px; border-bottom: 1px dashed var(--line); cursor: pointer; font-size: 13.5px; }
+  .place-list li:hover { background: #f6f8f7; }
+  .place-list .cat-tag { font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-right: 6px; }
+  .place-list .tip { display: block; color: var(--ink-soft); font-size: 12px; margin-top: 2px; }
+  .cat-ok   { background: var(--teal-soft); color: var(--teal); }
+  .cat-meal { background: var(--amber-soft); color: var(--amber); }
+  .cat-no   { background: var(--seal-soft); color: var(--seal); }
+  .add-form { padding: 12px 14px; display: grid; gap: 8px; border-top: 1px solid var(--line); }
+  .add-form .hintline { font-size: 12px; color: var(--ink-soft); }
+  .leaflet-popup-content { font-family: var(--font-body); font-size: 13px; line-height: 1.5; }
+  .leaflet-popup-content b { font-size: 14px; }
+  .pop-del { color: var(--seal); font-size: 12px; cursor: pointer; text-decoration: underline; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } #map { height: 420px; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="seal-dot">廳</span>청돌함 <small>교육(지원)청을 잘 돌아가게 하는 도구함</small></a>
+  <nav>
+    <a href="index.html">통합달력</a>
+    <a href="gongmun.html">공문핏</a>
+    <a href="map.html" class="active">카드 사용처 지도</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <h1 class="page-title">기관카드 사용처 지도</h1>
+  <p class="page-sub">자주 쓰는 사용처와 클린카드 제한업종을 한 지도에서 확인하세요. 지도를 클릭하면 새 장소를 등록할 수 있어요(이 브라우저에만 저장).</p>
+
+  <div class="filter-bar" id="filterBar"></div>
+
+  <div class="layout">
+    <section class="panel">
+      <div class="panel-head">사용처 목록 <span class="hint" id="cntLabel"></span></div>
+      <ul class="place-list" id="placeList"></ul>
+      <div class="add-form">
+        <div class="hintline" id="addHint">➕ 지도를 클릭하면 여기에 좌표가 채워집니다.</div>
+        <input type="text" id="aName" placeholder="장소 이름" maxlength="30">
+        <select id="aCat">
+          <option value="ok">사용 가능 (자주 이용)</option>
+          <option value="meal">간담회·회의 식당</option>
+          <option value="no">제한업종 (사용 불가)</option>
+        </select>
+        <input type="text" id="aTip" placeholder="실무 메모 (선택)" maxlength="60">
+        <button class="btn primary" id="aAdd" disabled>이 위치에 등록</button>
+      </div>
+    </section>
+
+    <div class="panel" style="padding:8px"><div id="map"></div></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/map-data.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const CAT = {
+  ok:   { label: "사용 가능",   color: "#0f6b5c" },
+  meal: { label: "간담회 식당", color: "#8a6d1f" },
+  no:   { label: "제한업종",    color: "#b7342b" },
+};
+const myPlaces = JSON.parse(localStorage.getItem("cdh_places") || "[]");
+const filterState = { ok: true, meal: true, no: true };
+let pendingLatLng = null;
+let markers = [];
+
+const map = L.map("map").setView([MAP_CENTER.lat, MAP_CENTER.lng], MAP_CENTER.zoom);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
+}).addTo(map);
+
+function icon(color) {
+  return L.divIcon({
+    className: "",
+    html: `<div style="width:16px;height:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+      background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`,
+    iconSize: [16, 16], iconAnchor: [8, 16],
+  });
+}
+
+function allPlaces() {
+  return [
+    ...PLACES.map(p => ({ ...p, mine: false })),
+    ...myPlaces.map((p, i) => ({ ...p, mine: true, idx: i })),
+  ];
+}
+
+function render() {
+  markers.forEach(m => map.removeLayer(m)); markers = [];
+  const list = $("placeList"); list.innerHTML = "";
+  const places = allPlaces().filter(p => filterState[p.cat]);
+  $("cntLabel").textContent = `${places.length}곳`;
+  if (!places.length) list.innerHTML = `<div class="empty">표시할 사용처가 없습니다.</div>`;
+
+  places.forEach(p => {
+    const c = CAT[p.cat];
+    const mk = L.marker([p.lat, p.lng], { icon: icon(c.color) }).addTo(map);
+    mk.bindPopup(`<b>${p.name}</b><br>
+      <span style="color:${c.color};font-weight:700;font-size:12px">${c.label}</span>
+      ${p.tip ? `<br>${p.tip}` : ""}
+      ${p.mine ? `<br><span class="pop-del" onclick="delMine(${p.idx})">내 장소 삭제</span>` : ""}`);
+    markers.push(mk);
+
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="cat-tag cat-${p.cat}">${c.label}</span>${p.name}${p.mine ? " ★" : ""}
+      ${p.tip ? `<span class="tip">${p.tip}</span>` : ""}`;
+    li.onclick = () => { map.setView([p.lat, p.lng], 17); mk.openPopup(); };
+    list.appendChild(li);
+  });
+}
+
+window.delMine = idx => {
+  if (!confirm("이 장소를 삭제할까요?")) return;
+  myPlaces.splice(idx, 1);
+  localStorage.setItem("cdh_places", JSON.stringify(myPlaces));
+  render();
+};
+
+/* 필터 칩 */
+Object.entries(CAT).forEach(([key, c]) => {
+  const chip = document.createElement("button");
+  chip.className = "chip on";
+  chip.innerHTML = `<span class="sw" style="background:${c.color}"></span>${c.label}`;
+  chip.onclick = () => {
+    filterState[key] = !filterState[key];
+    chip.classList.toggle("on", filterState[key]);
+    render();
+  };
+  $("filterBar").appendChild(chip);
+});
+
+/* 지도 클릭 → 신규 등록 */
+let tempMk = null;
+map.on("click", e => {
+  pendingLatLng = e.latlng;
+  if (tempMk) map.removeLayer(tempMk);
+  tempMk = L.circleMarker(e.latlng, { radius: 8, color: "#1b2a41", fillOpacity: .3 }).addTo(map);
+  $("addHint").textContent = `📍 선택 위치: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+  $("aAdd").disabled = false;
+});
+$("aAdd").onclick = () => {
+  const name = $("aName").value.trim();
+  if (!name) { $("aName").focus(); return; }
+  if (!pendingLatLng) return;
+  myPlaces.push({
+    name, cat: $("aCat").value, tip: $("aTip").value.trim(),
+    lat: +pendingLatLng.lat.toFixed(6), lng: +pendingLatLng.lng.toFixed(6),
+  });
+  localStorage.setItem("cdh_places", JSON.stringify(myPlaces));
+  $("aName").value = ""; $("aTip").value = "";
+  $("aAdd").disabled = true; pendingLatLng = null;
+  if (tempMk) { map.removeLayer(tempMk); tempMk = null; }
+  $("addHint").textContent = "✓ 등록되었습니다. 지도를 클릭해 다음 장소를 추가하세요.";
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

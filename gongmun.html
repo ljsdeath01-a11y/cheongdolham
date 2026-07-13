@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>청돌함 | 공문핏</title>
+<meta name="description" content="공문서 본문을 규정 서식에 맞게 자동으로 다듬어 주는 공문핏">
+<link rel="stylesheet" href="assets/common.css">
+<style>
+  .layout { display: grid; grid-template-columns: 420px 1fr; gap: 16px; align-items: start; }
+  .form-body { padding: 14px 16px; display: grid; gap: 12px; }
+  .tpl-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: #fbfcfc; }
+  .multi { display: grid; gap: 6px; }
+  .multi .row { display: flex; gap: 6px; }
+  .multi .row button { flex: none; }
+
+  /* 공문 미리보기 — 실제 기안문 본문 느낌 */
+  .doc {
+    padding: 34px 38px;
+    font-family: 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', serif;
+    font-size: 15px;
+    line-height: 1.9;
+    color: #111;
+    background: #fff;
+    min-height: 480px;
+    white-space: pre-wrap;
+    word-break: keep-all;
+  }
+  .doc .subject { font-weight: 700; margin-bottom: 14px; }
+  .doc-actions { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+  .copied { color: var(--teal); font-size: 13px; align-self: center; display: none; }
+
+  /* 금액 변환 */
+  .money { display: grid; gap: 8px; padding: 14px 16px; }
+  .money .out { font-family: 'Noto Serif KR', serif; font-size: 14.5px; background: #fbfcfc; border: 1px dashed var(--line); border-radius: 7px; padding: 10px 12px; min-height: 42px; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .doc { padding: 22px 18px; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="seal-dot">廳</span>청돌함 <small>교육(지원)청을 잘 돌아가게 하는 도구함</small></a>
+  <nav>
+    <a href="index.html">통합달력</a>
+    <a href="gongmun.html" class="active">공문핏</a>
+    <a href="map.html">카드 사용처 지도</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <h1 class="page-title">공문핏</h1>
+  <p class="page-sub">항목을 채우면 행정업무운영 규정(항목 기호 · 띄어쓰기 · "끝." 표시)에 맞춰 본문이 완성됩니다. 복사해서 문서24·업무관리시스템 기안 본문에 붙여넣으세요.</p>
+
+  <div class="layout">
+    <!-- ══════════ 입력 ══════════ -->
+    <section class="panel">
+      <div class="tpl-bar" id="tplBar"></div>
+      <div class="form-body">
+        <div>
+          <label class="f">수신</label>
+          <input type="text" id="fTo" placeholder="예: 관내 각 학원 설립·운영자">
+        </div>
+        <div>
+          <label class="f">제목</label>
+          <input type="text" id="fTitle" placeholder="예: 2026년 학원 등록사항 일제 정비 안내">
+        </div>
+        <div class="multi" id="relBox">
+          <label class="f">관련 근거 <span style="font-weight:400">(비우면 생략)</span></label>
+        </div>
+        <div class="multi" id="bodyBox">
+          <label class="f">본문 항목 <span style="font-weight:400">(한 칸이 1., 2., … 가 됩니다. 줄바꿈 후 "-"로 시작하면 가., 나., … 하위항목)</span></label>
+        </div>
+        <div class="multi" id="attBox">
+          <label class="f">붙임 <span style="font-weight:400">(비우면 생략)</span></label>
+        </div>
+        <button class="btn primary" id="makeBtn">공문 본문 만들기</button>
+      </div>
+    </section>
+
+    <!-- ══════════ 미리보기 ══════════ -->
+    <div style="display:grid; gap:16px">
+      <section class="panel">
+        <div class="panel-head">미리보기 <span class="hint">기안 본문에 그대로 붙여넣을 수 있는 형태</span></div>
+        <div class="doc" id="docOut"><span style="color:#999">왼쪽에서 내용을 입력하고 [공문 본문 만들기]를 누르세요.</span></div>
+        <div class="doc-actions">
+          <button class="btn primary" id="copyBtn">본문 복사</button>
+          <span class="copied" id="copiedMsg">✓ 복사되었습니다</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">금액 한글 변환 <span class="hint">계약·지출 공문용</span></div>
+        <div class="money">
+          <input type="text" id="mIn" placeholder="숫자만 입력 (예: 48000000)" inputmode="numeric">
+          <div class="out" id="mOut">금액을 입력하면 「금48,000,000원(금사천팔백만원)」 형태로 변환됩니다.</div>
+          <button class="btn" id="mCopy">변환 결과 복사</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ───────────── 템플릿 (기관 발신 기준 · 자유롭게 추가하세요) ───────────── */
+const TEMPLATES = [
+  {
+    name: "자료 제출 요청",
+    to: "관내 각급학교장",
+    title: "2026년 ○○ 현황 자료 제출 요청",
+    rel: ["○○과-0000(2026. ○. ○.) 「○○ 계획」"],
+    body: [
+      "위 호와 관련하여 ○○ 현황 자료를 아래와 같이 제출하여 주시기 바랍니다.\n- 제출 기한: 2026. ○. ○.(○)까지\n- 제출 방법: 공문 제출(붙임 서식 활용)\n- 담당: ○○과 ○○○ 주무관(☎ 02-000-0000)",
+    ],
+    att: ["○○ 현황 조사표 1부"],
+  },
+  {
+    name: "안내(알림)",
+    to: "관내 각 학원 설립·운영자",
+    title: "2026년 ○○ 안내",
+    rel: [],
+    body: [
+      "○○에 대하여 아래와 같이 안내하오니 업무에 참고하시기 바랍니다.\n- 주요 내용: \n- 적용 시기: 2026. ○. ○.부터",
+    ],
+    att: [],
+  },
+  {
+    name: "협조 요청",
+    to: "○○구청장",
+    title: "○○ 관련 협조 요청",
+    rel: ["관련 법령: 「학원의 설립·운영 및 과외교습에 관한 법률」 제○조"],
+    body: [
+      "위 호와 관련하여 다음 사항에 대한 협조를 요청드립니다.\n- 요청 사항: \n- 회신 기한: 2026. ○. ○.(○)까지",
+    ],
+    att: [],
+  },
+  {
+    name: "민원 보완 요청",
+    to: "민원인 ○○○",
+    title: "민원 신청 서류 보완 요청",
+    rel: ["「민원 처리에 관한 법률」 제22조 및 같은 법 시행령 제24조"],
+    body: [
+      "귀하께서 신청하신 민원(접수번호: 2026-0000)에 대하여 아래와 같이 보완이 필요하여 요청드립니다.\n- 보완 사항: \n- 보완 기한: 2026. ○. ○.(○)까지",
+      "위 기한까지 보완되지 않을 경우 「민원 처리에 관한 법률 시행령」 제24조에 따라 처리되지 않을 수 있음을 알려드립니다.",
+    ],
+    att: [],
+  },
+  {
+    name: "점검 결과 통보",
+    to: "○○학원 설립·운영자",
+    title: "학원 지도·점검 결과 통보",
+    rel: ["○○과-0000(2026. ○. ○.) 「2026년 상반기 학원 지도·점검 계획」"],
+    body: [
+      "위 호에 따라 실시한 지도·점검 결과를 아래와 같이 통보합니다.\n- 점검 일시: 2026. ○. ○.(○)\n- 점검 결과: \n- 조치 사항: ",
+    ],
+    att: ["지도·점검 결과서 1부"],
+  },
+  { name: "빈 양식", to: "", title: "", rel: [], body: [""], att: [] },
+];
+
+/* ───────────── 동적 입력칸 ───────────── */
+function makeRows(boxId, values, placeholder, textarea) {
+  const box = $(boxId);
+  box.querySelectorAll(".row").forEach(r => r.remove());
+  const add = val => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const inp = document.createElement(textarea ? "textarea" : "input");
+    if (!textarea) inp.type = "text";
+    else inp.rows = 3;
+    inp.placeholder = placeholder;
+    inp.value = val || "";
+    const del = document.createElement("button");
+    del.className = "btn small"; del.textContent = "−";
+    del.onclick = () => { if (box.querySelectorAll(".row").length > 1) row.remove(); else inp.value = ""; };
+    row.append(inp, del);
+    box.insertBefore(row, box.querySelector(".addBtn"));
+  };
+  let addBtn = box.querySelector(".addBtn");
+  if (!addBtn) {
+    addBtn = document.createElement("button");
+    addBtn.className = "btn small addBtn"; addBtn.textContent = "+ 항목 추가";
+    addBtn.onclick = () => add("");
+    box.appendChild(addBtn);
+  }
+  (values && values.length ? values : [""]).forEach(add);
+}
+const rowVals = boxId => [...$(boxId).querySelectorAll(".row :first-child")].map(i => i.value.trim()).filter(Boolean);
+
+/* ───────────── 템플릿 바 ───────────── */
+TEMPLATES.forEach((t, i) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = t.name;
+  b.onclick = () => {
+    document.querySelectorAll("#tplBar .chip").forEach(c => c.classList.remove("on"));
+    b.classList.add("on");
+    $("fTo").value = t.to; $("fTitle").value = t.title;
+    makeRows("relBox", t.rel, "예: ○○과-0000(2026. 1. 1.)", false);
+    makeRows("bodyBox", t.body, "본문 내용", true);
+    makeRows("attBox", t.att, "예: ○○ 서식 1부", false);
+  };
+  $("tplBar").appendChild(b);
+});
+makeRows("relBox", [], "예: ○○과-0000(2026. 1. 1.)", false);
+makeRows("bodyBox", [""], "본문 내용", true);
+makeRows("attBox", [], "예: ○○ 서식 1부", false);
+
+/* ───────────── 본문 생성 ───────────── */
+const SUB = ["가","나","다","라","마","바","사","아","자","차","카","타","파","하"];
+function buildDoc() {
+  const rel = rowVals("relBox");
+  const bodies = rowVals("bodyBox");
+  const atts = rowVals("attBox");
+  const lines = [];
+  let n = 1;
+
+  if (rel.length === 1) lines.push(`${n++}. 관련: ${rel[0]}`);
+  else if (rel.length > 1) {
+    lines.push(`${n++}. 관련`);
+    rel.forEach((r, i) => lines.push(`  ${SUB[i]}. ${r}`));
+  }
+
+  bodies.forEach(b => {
+    const parts = b.split("\n").map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    let si = 0;
+    parts.forEach((p, idx) => {
+      if (idx === 0 && !p.startsWith("-")) lines.push(`${n++}. ${p}`);
+      else lines.push(`  ${SUB[si++]}. ${p.replace(/^-\s*/, "")}`);
+    });
+  });
+
+  if (!lines.length) return null;
+
+  let doc = "";
+  const title = $("fTitle").value.trim();
+  const to = $("fTo").value.trim();
+  if (to) doc += `수신  ${to}\n`;
+  if (title) doc += `제목  ${title}\n\n`;
+
+  doc += lines.join("\n");
+
+  if (atts.length) {
+    doc += "\n\n";
+    if (atts.length === 1) {
+      doc += `붙임  ${atts[0].replace(/\.?\s*$/, "")}.  끝.`;
+    } else {
+      doc += "붙임  " + atts.map((a, i) => `${i + 1}. ${a.replace(/\.?\s*$/, "")}.`).join("\n      ");
+      doc += "  끝.";
+    }
+  } else {
+    doc += ".  끝.";
+    doc = doc.replace(/\.\.\s+끝\.$/, ".  끝."); // 마침표 중복 방지
+  }
+  return doc;
+}
+$("makeBtn").onclick = () => {
+  const doc = buildDoc();
+  $("docOut").textContent = doc || "본문 항목을 1개 이상 입력해 주세요.";
+};
+$("copyBtn").onclick = async () => {
+  const txt = $("docOut").textContent;
+  if (!txt || txt.startsWith("왼쪽에서")) return;
+  await navigator.clipboard.writeText(txt);
+  $("copiedMsg").style.display = "inline";
+  setTimeout(() => $("copiedMsg").style.display = "none", 1600);
+};
+
+/* ───────────── 금액 한글 변환 ───────────── */
+const DIGIT = ["","일","이","삼","사","오","육","칠","팔","구"];
+const UNIT4 = ["","십","백","천"];
+const UNIT_BIG = ["","만","억","조","경"];
+function numToKorean(numStr) {
+  const s = String(numStr).replace(/[^0-9]/g, "");
+  if (!s || s === "0") return "영";
+  let out = "";
+  const groups = [];
+  for (let i = s.length; i > 0; i -= 4) groups.unshift(s.slice(Math.max(0, i - 4), i));
+  groups.forEach((g, gi) => {
+    let part = "";
+    for (let i = 0; i < g.length; i++) {
+      const d = +g[i];
+      if (!d) continue;
+      part += (d === 1 && g.length - 1 - i > 0 ? "" : DIGIT[d]) + UNIT4[g.length - 1 - i];
+    }
+    if (part) out += part + UNIT_BIG[groups.length - 1 - gi];
+  });
+  return out;
+}
+$("mIn").addEventListener("input", () => {
+  const raw = $("mIn").value.replace(/[^0-9]/g, "");
+  if (!raw) { $("mOut").textContent = "금액을 입력하면 「금48,000,000원(금사천팔백만원)」 형태로 변환됩니다."; return; }
+  const comma = Number(raw).toLocaleString("ko-KR");
+  $("mIn").value = comma;
+  $("mOut").textContent = `금${comma}원(금${numToKorean(raw)}원)`;
+});
+$("mCopy").onclick = async () => {
+  const t = $("mOut").textContent;
+  if (t.startsWith("금액을")) return;
+  await navigator.clipboard.writeText(t);
+  $("mCopy").textContent = "✓ 복사됨";
+  setTimeout(() => $("mCopy").textContent = "변환 결과 복사", 1500);
+};
+</script>
+</body>
+</html>

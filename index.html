@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>청돌함 | 기관 통합달력</title>
+<meta name="description" content="교육(지원)청을 잘 돌아가게 하는 도구함 — 기관 통합달력">
+<link rel="stylesheet" href="assets/common.css">
+<style>
+  .layout { display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start; }
+
+  /* ── 달력 ── */
+  .cal-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .cal-title { font-family: var(--font-serif); font-weight: 900; font-size: 22px; letter-spacing: 1px; }
+  .cal-title small { font-size: 13px; color: var(--ink-soft); font-family: var(--font-body); font-weight: 400; margin-left: 6px; }
+  .cal-nav { display: flex; gap: 6px; margin-left: auto; }
+  .layer-bar { display: flex; gap: 7px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; background: #fbfcfc; border-radius: 0; }
+
+  table.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cal th { font-size: 12px; font-weight: 600; color: var(--ink-soft); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.cal th:first-child, table.cal td:first-child .dnum { color: var(--seal); }
+  table.cal td { vertical-align: top; border: 1px solid var(--line); border-left: none; border-right: 1px solid #eef1f0; height: 104px; padding: 5px 6px; }
+  table.cal td.other { background: #f7f8f8; }
+  .dnum { font-size: 12.5px; font-weight: 700; }
+  td.today { background: var(--teal-soft); }
+  td.today .dnum { color: #fff; background: var(--teal); border-radius: 50%; display: inline-flex; width: 21px; height: 21px; align-items: center; justify-content: center; }
+
+  .ev { font-size: 11.5px; line-height: 1.3; margin-top: 3px; padding: 2px 5px; border-radius: 4px; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev.common  { background: #e8edf5; color: #2c4a75; }
+  .ev.routine { background: #eef1f0; color: #4a5a55; }
+  .ev.task    { background: var(--teal-soft); color: var(--teal); font-weight: 600; }
+  .ev.mine    { background: #f3ecdf; color: #7a5f18; }
+  .ev.contract{ background: var(--seal-soft); color: var(--seal); font-weight: 700; }
+  .ev.mine .x { float: right; opacity: .55; cursor: pointer; padding: 0 2px; }
+  .ev.mine .x:hover { opacity: 1; }
+
+  /* ── 오른쪽 사이드 ── */
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .task-list { list-style: none; padding: 8px 10px; }
+  .task-list li { display: flex; gap: 9px; align-items: flex-start; padding: 8px 6px; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+  .task-list li:last-child { border-bottom: none; }
+  .task-list input[type=checkbox] { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--teal); flex: none; }
+  .task-list li.done label { text-decoration: line-through; color: var(--ink-soft); }
+  .task-list .due { margin-left: auto; font-size: 11px; color: var(--seal); font-weight: 700; white-space: nowrap; }
+  .task-prog { padding: 10px 16px; font-size: 12px; color: var(--ink-soft); border-top: 1px solid var(--line); }
+  .task-prog .bar { height: 6px; background: #e7ebe9; border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  .task-prog .bar i { display: block; height: 100%; background: var(--teal); border-radius: 4px; transition: width .3s; }
+
+  .routine-form { padding: 12px 14px; display: grid; gap: 8px; }
+  .routine-form .row { display: flex; gap: 6px; }
+  .r-list { list-style: none; padding: 4px 14px 12px; font-size: 13px; }
+  .r-list li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .r-list li:last-child { border: none; }
+  .r-list .del { margin-left: auto; border: none; background: none; color: var(--ink-soft); font-size: 15px; }
+  .r-list .del:hover { color: var(--seal); }
+
+  /* ── 연간 계약보드 ── */
+  .board { margin-top: 18px; }
+  .gantt { overflow-x: auto; padding: 14px 16px 18px; }
+  .g-grid { display: grid; grid-template-columns: 190px repeat(12, minmax(52px, 1fr)) 96px; min-width: 900px; align-items: center; }
+  .g-grid .gh { font-size: 11.5px; color: var(--ink-soft); text-align: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .g-name { font-size: 13px; font-weight: 600; padding: 12px 8px 12px 2px; border-bottom: 1px dashed var(--line); }
+  .g-name small { display: block; color: var(--ink-soft); font-weight: 400; font-size: 11px; }
+  .g-cell { position: relative; height: 100%; border-bottom: 1px dashed var(--line); border-left: 1px solid #f0f2f1; min-height: 52px; }
+  .g-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 14px; background: linear-gradient(90deg, var(--teal), #2a8f7d); border-radius: 7px; opacity: .85; }
+  .g-bar.expired { background: #b9c2be; }
+  .g-dday { border-bottom: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; min-height: 52px; }
+  .g-dday .txt { font-size: 11.5px; color: var(--ink-soft); }
+  .g-empty { grid-column: 1 / -1; }
+
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: 1fr; }
+    table.cal td { height: 86px; }
+  }
+  @media print {
+    .topbar, .side, .layer-bar, .cal-nav { display: none !important; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="seal-dot">廳</span>청돌함 <small>교육(지원)청을 잘 돌아가게 하는 도구함</small></a>
+  <nav>
+    <a href="index.html" class="active">통합달력</a>
+    <a href="gongmun.html">공문핏</a>
+    <a href="map.html">카드 사용처 지도</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <div class="layout">
+
+    <!-- ══════════ 달력 ══════════ -->
+    <section class="panel" id="calPanel">
+      <div class="cal-head">
+        <div class="cal-title" id="calTitle"></div>
+        <div class="cal-nav">
+          <button class="btn small" id="prevBtn">◀ 이전달</button>
+          <button class="btn small" id="todayBtn">오늘</button>
+          <button class="btn small" id="nextBtn">다음달 ▶</button>
+        </div>
+      </div>
+      <div class="layer-bar" id="layerBar"></div>
+      <table class="cal">
+        <thead><tr><th>일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th></tr></thead>
+        <tbody id="calBody"></tbody>
+      </table>
+    </section>
+
+    <!-- ══════════ 사이드 ══════════ -->
+    <aside class="side">
+      <section class="panel">
+        <div class="panel-head">이달의 필수업무 <span class="hint" id="taskMonthLabel"></span></div>
+        <ul class="task-list" id="taskList"></ul>
+        <div class="task-prog" id="taskProg"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">나의 루틴 <span class="hint">이 브라우저에만 저장</span></div>
+        <div class="routine-form">
+          <input type="text" id="rTitle" placeholder="예: 주간업무 보고 취합" maxlength="30">
+          <div class="row">
+            <select id="rType" style="flex:1">
+              <option value="weekly">매주</option>
+              <option value="monthly">매월</option>
+              <option value="once">특정일 1회</option>
+            </select>
+            <select id="rDow" style="flex:1">
+              <option value="1">월요일</option><option value="2">화요일</option>
+              <option value="3">수요일</option><option value="4">목요일</option>
+              <option value="5">금요일</option><option value="6">토요일</option>
+              <option value="0">일요일</option>
+            </select>
+            <input type="number" id="rDom" min="1" max="31" placeholder="일" style="flex:1; display:none">
+            <input type="date" id="rDate" style="flex:1.4; display:none">
+          </div>
+          <button class="btn primary" id="rAdd">루틴 추가</button>
+        </div>
+        <ul class="r-list" id="rList"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ══════════ 연간 계약보드 ══════════ -->
+  <section class="panel board">
+    <div class="panel-head">연간 계약보드 <span class="hint">종료 60일 전부터 D-day 도장이 찍힙니다 · 데이터: data/contracts-data.js</span></div>
+    <div class="gantt"><div class="g-grid" id="gantt"></div></div>
+  </section>
+</div>
+
+<script src="data/calendar-data.js"></script>
+<script src="data/contracts-data.js"></script>
+<script>
+"use strict";
+/* ───────────────────────── 상태 ───────────────────────── */
+const today = new Date();
+let viewY = today.getFullYear();
+let viewM = today.getMonth(); // 0~11
+
+const LAYERS = [
+  { key: "common",   label: "기관 공통일정", cls: "common",  color: "#2c4a75" },
+  { key: "routine",  label: "매월 루틴",     cls: "routine", color: "#4a5a55" },
+  { key: "task",     label: "필수업무 기한", cls: "task",    color: "#0f6b5c" },
+  { key: "mine",     label: "나의 루틴",     cls: "mine",    color: "#7a5f18" },
+  { key: "contract", label: "계약 만료",     cls: "contract",color: "#b7342b" },
+];
+const layerState = JSON.parse(localStorage.getItem("cdh_layers") || "null")
+  || Object.fromEntries(LAYERS.map(l => [l.key, true]));
+
+const myRoutines = JSON.parse(localStorage.getItem("cdh_routines") || "[]");
+const taskChecks = JSON.parse(localStorage.getItem("cdh_taskchecks") || "{}");
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+/* ───────────────────────── 레이어 바 ───────────────────────── */
+function renderLayerBar() {
+  $("layerBar").innerHTML = "";
+  LAYERS.forEach(l => {
+    const c = document.createElement("button");
+    c.className = "chip" + (layerState[l.key] ? " on" : "");
+    c.innerHTML = `<span class="sw" style="background:${l.color}"></span>${l.label}`;
+    c.onclick = () => {
+      layerState[l.key] = !layerState[l.key];
+      save("cdh_layers", layerState);
+      renderLayerBar(); renderCal();
+    };
+    $("layerBar").appendChild(c);
+  });
+}
+
+/* ───────────────────────── 이벤트 수집 ───────────────────────── */
+function eventsFor(y, m, d) { // m: 0~11
+  const out = [];
+  const mm = m + 1;
+  if (layerState.common)
+    ANNUAL_EVENTS.filter(e => e.m === mm && e.d === d)
+      .forEach(e => out.push({ cls: "common", text: e.title, tip: e.note }));
+  if (layerState.routine)
+    MONTHLY_ROUTINE.filter(e => e.d === d)
+      .forEach(e => out.push({ cls: "routine", text: e.title }));
+  if (layerState.task)
+    (MONTHLY_TASKS[mm] || []).filter(t => t.due === d)
+      .forEach(t => out.push({ cls: "task", text: "⚑ " + t.title }));
+  if (layerState.mine) {
+    const dow = new Date(y, m, d).getDay();
+    myRoutines.forEach((r, i) => {
+      const hit = (r.type === "weekly" && r.dow === dow)
+        || (r.type === "monthly" && r.dom === d)
+        || (r.type === "once" && r.date === `${y}-${pad(mm)}-${pad(d)}`);
+      if (hit) out.push({ cls: "mine", text: r.title, rid: i });
+    });
+  }
+  if (layerState.contract) {
+    const dateStr = `${y}-${pad(mm)}-${pad(d)}`;
+    CONTRACTS.forEach(c => {
+      if (c.end === dateStr) out.push({ cls: "contract", text: "🖉 계약만료: " + c.name, tip: (c.dept||"") + " " + (c.memo||"") });
+    });
+  }
+  return out;
+}
+
+/* ───────────────────────── 달력 렌더 ───────────────────────── */
+function renderCal() {
+  $("calTitle").innerHTML = `${viewY}년 ${viewM + 1}월 <small>기관 통합달력</small>`;
+  const first = new Date(viewY, viewM, 1);
+  const startDow = first.getDay();
+  const days = new Date(viewY, viewM + 1, 0).getDate();
+  const prevDays = new Date(viewY, viewM, 0).getDate();
+
+  let html = "", cell = 0;
+  for (let w = 0; w < 6; w++) {
+    let row = "<tr>";
+    for (let dw = 0; dw < 7; dw++, cell++) {
+      const dayNum = cell - startDow + 1;
+      if (dayNum < 1) {
+        row += `<td class="other"><span class="dnum" style="color:#b7bfbc">${prevDays + dayNum}</span></td>`;
+      } else if (dayNum > days) {
+        row += `<td class="other"><span class="dnum" style="color:#b7bfbc">${dayNum - days}</span></td>`;
+      } else {
+        const isToday = viewY === today.getFullYear() && viewM === today.getMonth() && dayNum === today.getDate();
+        const evs = eventsFor(viewY, viewM, dayNum);
+        let evHtml = evs.map(e => {
+          const del = e.cls === "mine" ? `<span class="x" data-rid="${e.rid}" title="루틴 삭제">×</span>` : "";
+          return `<div class="ev ${e.cls}" title="${(e.tip || e.text).replace(/"/g,'&quot;')}">${del}${e.text}</div>`;
+        }).join("");
+        row += `<td class="${isToday ? "today" : ""}"><span class="dnum">${dayNum}</span>${evHtml}</td>`;
+      }
+    }
+    row += "</tr>";
+    html += row;
+    if (cell - startDow + 1 > days) break;
+  }
+  $("calBody").innerHTML = html;
+
+  // 개인 루틴 삭제(달력에서 바로)
+  $("calBody").querySelectorAll(".ev.mine .x").forEach(x => {
+    x.onclick = () => {
+      const r = myRoutines[+x.dataset.rid];
+      if (r && confirm(`'${r.title}' 루틴을 삭제할까요?`)) {
+        myRoutines.splice(+x.dataset.rid, 1);
+        save("cdh_routines", myRoutines);
+        renderCal(); renderRoutineList();
+      }
+    };
+  });
+}
+
+/* ───────────────────────── 필수업무 체크리스트 ───────────────────────── */
+function renderTasks() {
+  const mm = viewM + 1;
+  const key = `${viewY}-${pad(mm)}`;
+  const tasks = MONTHLY_TASKS[mm] || [];
+  $("taskMonthLabel").textContent = `${mm}월`;
+  const checked = taskChecks[key] || {};
+  const ul = $("taskList");
+  ul.innerHTML = tasks.length ? "" : `<div class="empty">이 달에 등록된 필수업무가 없습니다.<br>data/calendar-data.js 에서 추가하세요.</div>`;
+  tasks.forEach((t, i) => {
+    const li = document.createElement("li");
+    if (checked[i]) li.classList.add("done");
+    li.innerHTML = `<input type="checkbox" id="tk${i}" ${checked[i] ? "checked" : ""}>
+      <label for="tk${i}">${t.title}</label>
+      ${t.due ? `<span class="due">~${mm}/${t.due}</span>` : ""}`;
+    li.querySelector("input").onchange = e => {
+      checked[i] = e.target.checked;
+      taskChecks[key] = checked;
+      save("cdh_taskchecks", taskChecks);
+      renderTasks();
+    };
+    ul.appendChild(li);
+  });
+  const doneCnt = tasks.filter((_, i) => checked[i]).length;
+  $("taskProg").innerHTML = tasks.length
+    ? `완료 ${doneCnt} / ${tasks.length}<div class="bar"><i style="width:${tasks.length ? (doneCnt / tasks.length * 100) : 0}%"></i></div>`
+    : "";
+}
+
+/* ───────────────────────── 나의 루틴 ───────────────────────── */
+const DOW_KO = ["일","월","화","수","목","금","토"];
+function renderRoutineList() {
+  const ul = $("rList");
+  ul.innerHTML = myRoutines.length ? "" : `<div class="empty">아직 등록한 루틴이 없어요.</div>`;
+  myRoutines.forEach((r, i) => {
+    const when = r.type === "weekly" ? `매주 ${DOW_KO[r.dow]}` : r.type === "monthly" ? `매월 ${r.dom}일` : r.date;
+    const li = document.createElement("li");
+    li.innerHTML = `<span style="color:var(--amber);font-weight:700;font-size:11px">${when}</span> ${r.title}
+      <button class="del" title="삭제">×</button>`;
+    li.querySelector(".del").onclick = () => {
+      myRoutines.splice(i, 1); save("cdh_routines", myRoutines);
+      renderRoutineList(); renderCal();
+    };
+    ul.appendChild(li);
+  });
+}
+$("rType").onchange = () => {
+  const t = $("rType").value;
+  $("rDow").style.display = t === "weekly" ? "" : "none";
+  $("rDom").style.display = t === "monthly" ? "" : "none";
+  $("rDate").style.display = t === "once" ? "" : "none";
+};
+$("rAdd").onclick = () => {
+  const title = $("rTitle").value.trim();
+  if (!title) { $("rTitle").focus(); return; }
+  const t = $("rType").value;
+  const r = { title, type: t };
+  if (t === "weekly") r.dow = +$("rDow").value;
+  if (t === "monthly") { r.dom = +$("rDom").value || 1; }
+  if (t === "once") {
+    if (!$("rDate").value) { $("rDate").focus(); return; }
+    r.date = $("rDate").value;
+  }
+  myRoutines.push(r); save("cdh_routines", myRoutines);
+  $("rTitle").value = "";
+  renderRoutineList(); renderCal();
+};
+
+/* ───────────────────────── 연간 계약보드 ───────────────────────── */
+function renderGantt() {
+  const g = $("gantt");
+  let html = `<div class="gh" style="text-align:left;padding-left:2px">계약명</div>`;
+  for (let m = 1; m <= 12; m++) html += `<div class="gh">${m}월</div>`;
+  html += `<div class="gh">만료 D-day</div>`;
+
+  const yStart = new Date(viewY, 0, 1), yEnd = new Date(viewY, 11, 31);
+  const yLen = (yEnd - yStart) / 86400000 + 1;
+  const list = CONTRACTS.slice().sort((a, b) => new Date(a.end) - new Date(b.end));
+
+  if (!list.length) html += `<div class="g-empty empty">계약 데이터가 없습니다. data/contracts-data.js 에 추가하세요.</div>`;
+
+  list.forEach(c => {
+    const s = new Date(c.start), e = new Date(c.end);
+    if (e < yStart || s > yEnd) return; // 표시 연도와 무관한 계약은 생략
+    html += `<div class="g-name">${c.name}<small>${c.dept || ""}${c.amount ? " · " + c.amount : ""}${c.memo ? " · " + c.memo : ""}</small></div>`;
+    const cs = Math.max(s, yStart), ce = Math.min(e, yEnd);
+    const leftPct = ((cs - yStart) / 86400000) / yLen * 100;
+    const widPct = (((ce - cs) / 86400000) + 1) / yLen * 100;
+    const expired = e < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    // 12칸을 하나의 트랙처럼 쓰기 위해 첫 칸에 bar를 절대배치
+    html += `<div class="g-cell" style="grid-column: 2 / span 12">
+      <div class="g-bar ${expired ? "expired" : ""}" style="left:${leftPct}%; width:${widPct}%"
+        title="${c.name} (${c.start} ~ ${c.end})"></div></div>`;
+    // D-day
+    const dd = Math.ceil((e - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+    let ddHtml;
+    if (dd < 0) ddHtml = `<span class="txt">만료됨</span>`;
+    else if (dd <= 30) ddHtml = `<span class="stamp">D-${dd}</span>`;
+    else if (dd <= 60) ddHtml = `<span class="stamp warn">D-${dd}</span>`;
+    else ddHtml = `<span class="txt">D-${dd}</span>`;
+    html += `<div class="g-dday">${ddHtml}</div>`;
+  });
+  g.innerHTML = html;
+}
+
+/* ───────────────────────── 내비게이션 ───────────────────────── */
+function go(delta) {
+  viewM += delta;
+  if (viewM < 0) { viewM = 11; viewY--; }
+  if (viewM > 11) { viewM = 0; viewY++; }
+  renderAll();
+}
+$("prevBtn").onclick = () => go(-1);
+$("nextBtn").onclick = () => go(1);
+$("todayBtn").onclick = () => { viewY = today.getFullYear(); viewM = today.getMonth(); renderAll(); };
+
+function renderAll() { renderCal(); renderTasks(); renderGantt(); }
+renderLayerBar();
+renderRoutineList();
+renderAll();
+</script>
+</body>
+</html>
