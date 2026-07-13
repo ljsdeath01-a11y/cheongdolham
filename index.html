@@ -7,7 +7,33 @@
 <meta name="description" content="교육(지원)청을 잘 돌아가게 하는 도구함 — 기관 통합달력">
 <link rel="stylesheet" href="assets/common.css">
 <style>
-  .layout { display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start; }
+  .layout { display: grid; grid-template-columns: 1fr 320px; gap: 18px; align-items: start; }
+
+  /* ── 오늘 브리핑 (히어로) ── */
+  .brief {
+    background: linear-gradient(115deg, #ffffff 0%, #f2faf7 60%, #eef4fb 100%);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px 26px;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .brief h2 { font-family: var(--font-serif); font-weight: 900; font-size: 23px; letter-spacing: -.3px; }
+  .brief h2 small { display: block; font-family: var(--font-body); font-weight: 400; font-size: 13px; color: var(--ink-soft); margin-top: 3px; }
+  .brief .b-stats { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+  .brief .b-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 16px; min-width: 118px; text-align: center;
+    box-shadow: 0 2px 8px -3px rgba(28,43,66,.10);
+  }
+  .brief .b-card b { display: block; font-size: 20px; font-family: var(--font-serif); }
+  .brief .b-card span { font-size: 11.5px; color: var(--ink-soft); }
+  .brief .b-card.alert b { color: var(--seal); }
+  .brief .b-card.teal b { color: var(--teal); }
 
   /* ── 달력 ── */
   .cal-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -19,13 +45,16 @@
   table.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
   table.cal th { font-size: 12px; font-weight: 600; color: var(--ink-soft); padding: 8px 0; border-bottom: 1px solid var(--line); }
   table.cal th:first-child, table.cal td:first-child .dnum { color: var(--seal); }
-  table.cal td { vertical-align: top; border: 1px solid var(--line); border-left: none; border-right: 1px solid #eef1f0; height: 104px; padding: 5px 6px; }
-  table.cal td.other { background: #f7f8f8; }
+  table.cal td { vertical-align: top; border: 1px solid var(--line); border-left: none; border-right: 1px solid #eef2f4; height: 104px; padding: 6px 7px; transition: background .15s; }
+  table.cal td:hover { background: #fafcfb; }
+  table.cal td:first-child, table.cal td:last-child { background: #fafbfc; }
+  table.cal td.other { background: #f5f7f8 !important; }
   .dnum { font-size: 12.5px; font-weight: 700; }
   td.today { background: var(--teal-soft); }
   td.today .dnum { color: #fff; background: var(--teal); border-radius: 50%; display: inline-flex; width: 21px; height: 21px; align-items: center; justify-content: center; }
 
-  .ev { font-size: 11.5px; line-height: 1.3; margin-top: 3px; padding: 2px 5px; border-radius: 4px; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev { font-size: 11.5px; line-height: 1.35; margin-top: 3px; padding: 2.5px 7px; border-radius: 6px; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: transform .12s; }
+  .ev:hover { transform: translateX(2px); }
   .ev.common  { background: #e8edf5; color: #2c4a75; }
   .ev.routine { background: #eef1f0; color: #4a5a55; }
   .ev.task    { background: var(--teal-soft); color: var(--teal); font-weight: 600; }
@@ -90,6 +119,17 @@
 </header>
 
 <div class="wrap">
+
+  <!-- ══════════ 오늘 브리핑 ══════════ -->
+  <section class="brief">
+    <h2 id="briefTitle">안녕하세요!<small id="briefSub"></small></h2>
+    <div class="b-stats">
+      <div class="b-card teal"><b id="bToday">0</b><span>오늘 일정</span></div>
+      <div class="b-card"><b id="bTask">0</b><span>이달 남은 필수업무</span></div>
+      <div class="b-card alert"><b id="bContract">0</b><span>60일 내 만료 계약</span></div>
+    </div>
+  </section>
+
   <div class="layout">
 
     <!-- ══════════ 달력 ══════════ -->
@@ -385,7 +425,36 @@ $("prevBtn").onclick = () => go(-1);
 $("nextBtn").onclick = () => go(1);
 $("todayBtn").onclick = () => { viewY = today.getFullYear(); viewM = today.getMonth(); renderAll(); };
 
-function renderAll() { renderCal(); renderTasks(); renderGantt(); }
+/* ───────────────────────── 오늘 브리핑 ───────────────────────── */
+function renderBrief() {
+  const DOW = ["일","월","화","수","목","금","토"];
+  const greet = today.getHours() < 12 ? "좋은 아침이에요!" : today.getHours() < 18 ? "오늘도 수고 많으세요!" : "오늘 하루도 고생하셨어요!";
+  $("briefTitle").childNodes[0].textContent = greet;
+  $("briefSub").textContent = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일 (${DOW[today.getDay()]}) · 청이 잘 돌아가는 하루 되세요`;
+
+  // 오늘 일정 수 (모든 레이어 기준, 토글과 무관하게 집계)
+  const backup = { ...layerState };
+  Object.keys(layerState).forEach(k => layerState[k] = true);
+  const cnt = eventsFor(today.getFullYear(), today.getMonth(), today.getDate()).length;
+  Object.assign(layerState, backup);
+  $("bToday").textContent = cnt;
+
+  // 이달 남은 필수업무
+  const mm = today.getMonth() + 1;
+  const key = `${today.getFullYear()}-${pad(mm)}`;
+  const tasks = MONTHLY_TASKS[mm] || [];
+  const checked = taskChecks[key] || {};
+  $("bTask").textContent = tasks.filter((_, i) => !checked[i]).length;
+
+  // 60일 내 만료 계약
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  $("bContract").textContent = CONTRACTS.filter(c => {
+    const dd = Math.ceil((new Date(c.end) - t0) / 86400000);
+    return dd >= 0 && dd <= 60;
+  }).length;
+}
+
+function renderAll() { renderCal(); renderTasks(); renderGantt(); renderBrief(); }
 renderLayerBar();
 renderRoutineList();
 renderAll();
